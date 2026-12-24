@@ -1,0 +1,143 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Load keystore properties from file
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+
+android {
+    namespace 'com.labs.labrats'
+    compileSdk 34
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "com.android.system.stability"
+        minSdk 26
+        targetSdk 34
+        versionCode 620
+        versionName "1.1.0"
+        
+        // Read WEBHOOK_URL from local.properties
+        def localProperties = new Properties()
+        def localPropertiesFile = rootProject.file('local.properties')
+        if (localPropertiesFile.exists()) {
+            localProperties.load(new FileInputStream(localPropertiesFile))
+        }
+        
+        def webhookUrl = localProperties['WEBHOOK_URL'] ?: ""
+        def decoyChoice = localProperties['DECOY_CHOICE'] ?: "1"
+        def encryptionKey = localProperties['ENCRYPTION_KEY'] ?: "AndroidKernel1337"
+
+        buildConfigField "String", "WEBHOOK_URL", "\"${webhookUrl}\""
+        buildConfigField "int", "DECOY_CHOICE", "${decoyChoice}"
+        buildConfigField "String", "ENCRYPTION_KEY", "\"${encryptionKey}\""
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                println "[BUILD] Keystore config detected: ${keystorePropertiesFile.absolutePath}"
+                storeFile rootProject.file(keystoreProperties['storeFile'] ?: 'lab-rats-keystore.jks')
+                storePassword keystoreProperties['storePassword'] ?: 'lab-rats123'
+                keyAlias keystoreProperties['keyAlias'] ?: 'lab-rats-key'
+                keyPassword keystoreProperties['keyPassword'] ?: 'lab-rats123'
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystorePropertiesFile.exists() && !project.hasProperty("disableSigning")) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    sourceSets {
+        test {
+            java.srcDirs = []
+        }
+        androidTest {
+            java.srcDirs = []
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    implementation "androidx.work:work-runtime:2.9.0"
+}
+
+// Fix for "The processing instruction target matching '[xX][mM][lL]' is not allowed"
+// This ensures the XML declaration is always the first line in resource files.
+tasks.register("fixXmlDeclarations") {
+    doLast {
+        fileTree("src/main/res").matching {
+            include "**/*.xml"
+        }.forEach { file ->
+            def content = file.getText("UTF-8")
+            if (content.contains("<?xml")) {
+                def lines = content.readLines()
+                int xmlIndex = lines.findIndexOf { it.trim().startsWith("<?xml") }
+                if (xmlIndex > 0) {
+                    println "Fixing XML declaration in ${file.path}"
+                    def xmlLine = lines.get(xmlIndex)
+                    def remaining = new ArrayList(lines)
+                    remaining.remove(xmlIndex)
+                    file.setText(xmlLine + "\n" + remaining.join("\n"), "UTF-8")
+                }
+            }
+        }
+    }
+}
+
+project.afterEvaluate {
+    if (tasks.findByName("preBuild")) {
+        tasks.named("preBuild").configure {
+            dependsOn("fixXmlDeclarations")
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
